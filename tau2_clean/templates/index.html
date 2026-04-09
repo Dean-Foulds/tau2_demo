@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>τ²-bench Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:        #07090f;
+  --bg2:       #0d1018;
+  --bg3:       #131622;
+  --border:    #1a1e30;
+  --gold:      #e8b84b;
+  --gold-dim:  rgba(232,184,75,0.12);
+  --cyan:      #3dd9c0;
+  --cyan-dim:  rgba(61,217,192,0.1);
+  --pink:      #e8526a;
+  --pink-dim:  rgba(232,82,106,0.1);
+  --blue:      #5b8dee;
+  --lav:       #9d7fe8;
+  --text:      #d8dbe8;
+  --muted:     #5a6080;
+  --pass:      #3dd9c0;
+  --fail:      #e8526a;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;line-height:1.6;overflow:hidden}
+
+/* ── LAYOUT ── */
+.app{display:grid;grid-template-columns:320px 1fr;grid-template-rows:52px 1fr;height:100vh}
+
+/* ── TOPBAR ── */
+.topbar{grid-column:1/-1;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:16px;z-index:10}
+.logo{font-family:'Syne',sans-serif;font-size:18px;font-weight:800;letter-spacing:-0.03em;color:var(--gold)}
+.logo span{color:var(--text);font-weight:400}
+.topbar-badge{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:0.2em;text-transform:uppercase;background:var(--gold-dim);color:var(--gold);padding:3px 10px;border-radius:4px;border:1px solid rgba(232,184,75,0.2)}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.status-pill{font-family:'DM Mono',monospace;font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid var(--border);color:var(--muted)}
+.status-pill.running{border-color:var(--cyan);color:var(--cyan);animation:pulse 1.5s ease infinite}
+.status-pill.complete{border-color:var(--pass);color:var(--pass)}
+.status-pill.error{border-color:var(--fail);color:var(--fail)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+
+/* ── SIDEBAR ── */
+.sidebar{background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column}
+.sidebar-section{padding:16px;border-bottom:1px solid var(--border)}
+.section-label{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+
+/* ── FORM ELEMENTS ── */
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+input,select{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 10px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;transition:border-color 0.15s}
+input:focus,select:focus{border-color:var(--gold)}
+input[type=password]{letter-spacing:0.1em}
+.form-row{margin-bottom:12px}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235a6080' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+select option{background:var(--bg2)}
+
+/* ── DOMAIN CARDS ── */
+.domain-grid{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.domain-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer;transition:all 0.15s;display:flex;align-items:center;gap:10px}
+.domain-card:hover{border-color:var(--gold);background:#131622}
+.domain-card.selected{border-color:var(--gold);background:var(--gold-dim)}
+.domain-icon{font-size:18px;flex-shrink:0}
+.domain-info{flex:1;min-width:0}
+.domain-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.domain-meta{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted)}
+
+/* ── TASK CHECKBOXES ── */
+.task-list{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.task-item{display:flex;align-items:flex-start;gap:8px;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;cursor:pointer;transition:border-color 0.15s}
+.task-item:hover{border-color:var(--border)}
+.task-item input[type=checkbox]{width:14px;height:14px;flex-shrink:0;margin-top:2px;accent-color:var(--gold);cursor:pointer}
+.task-item-info{flex:1}
+.task-item-title{font-size:12px;font-weight:500}
+.task-item-tags{display:flex;gap:4px;margin-top:3px;flex-wrap:wrap}
+.tag{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.1em;padding:1px 6px;border-radius:3px;border:1px solid}
+.tag.easy{color:#3dd9c0;border-color:rgba(61,217,192,0.3);background:rgba(61,217,192,0.08)}
+.tag.medium{color:var(--gold);border-color:rgba(232,184,75,0.3);background:var(--gold-dim)}
+.tag.hard{color:var(--pink);border-color:rgba(232,82,106,0.3);background:var(--pink-dim)}
+.tag.adversarial{color:var(--lav);border-color:rgba(157,127,232,0.3);background:rgba(157,127,232,0.08)}
+
+/* ── RUN BUTTON ── */
+.btn-run{width:100%;padding:12px;background:var(--gold);border:none;border-radius:8px;color:#07090f;font-family:'Syne',sans-serif;font-size:13px;font-weight:700;letter-spacing:0.05em;cursor:pointer;transition:all 0.15s;text-transform:uppercase}
+.btn-run:hover{background:#f5cc6a;transform:translateY(-1px);box-shadow:0 4px 20px rgba(232,184,75,0.3)}
+.btn-run:disabled{background:var(--bg3);color:var(--muted);cursor:not-allowed;transform:none;box-shadow:none}
+.btn-cancel{width:100%;padding:10px;background:transparent;border:1px solid var(--pink);border-radius:8px;color:var(--pink);font-family:'Syne',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all 0.15s;text-transform:uppercase;margin-top:6px}
+.btn-cancel:hover{background:var(--pink-dim)}
+
+/* ── MAIN CONTENT ── */
+.main{display:grid;grid-template-rows:1fr 240px;overflow:hidden}
+.workspace{overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.results-panel{background:var(--bg2);border-top:1px solid var(--border);padding:16px 20px;overflow-y:auto}
+
+/* ── EMPTY STATE ── */
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;opacity:0.4;text-align:center;min-height:200px}
+.empty-state .e-icon{font-size:48px}
+.empty-state .e-title{font-family:'Syne',sans-serif;font-size:16px;font-weight:600}
+.empty-state .e-sub{font-size:13px;color:var(--muted)}
+
+/* ── CONVERSATION THREAD ── */
+.task-block{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.task-header{padding:12px 16px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.task-title{font-family:'Syne',sans-serif;font-size:13px;font-weight:700}
+.trial-tabs{display:flex;gap:4px;margin-left:auto}
+.trial-tab{font-family:'DM Mono',monospace;font-size:10px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);cursor:pointer;background:transparent;color:var(--muted);transition:all 0.15s}
+.trial-tab.active{border-color:var(--gold);color:var(--gold);background:var(--gold-dim)}
+.trial-tab.pass{border-color:var(--pass);color:var(--pass)}
+.trial-tab.fail{border-color:var(--fail);color:var(--fail)}
+
+.conversation{padding:12px;display:flex;flex-direction:column;gap:8px;max-height:440px;overflow-y:auto;scroll-behavior:smooth}
+.msg{display:flex;gap:10px;align-items:flex-start;animation:msgIn 0.2s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+.msg-avatar{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;font-family:'DM Mono',monospace;font-weight:500;margin-top:2px}
+.msg-avatar.user{background:var(--gold-dim);color:var(--gold);border:1px solid rgba(232,184,75,0.2)}
+.msg-avatar.agent{background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(61,217,192,0.2)}
+.msg-avatar.system{background:rgba(157,127,232,0.1);color:var(--lav);border:1px solid rgba(157,127,232,0.2)}
+.msg-avatar.err{background:rgba(232,82,106,0.15);color:var(--fail);border:1px solid rgba(232,82,106,0.3)}
+.msg-text.err-style{color:var(--fail);font-family:'DM Mono',monospace;font-size:11px;white-space:pre-wrap;background:rgba(232,82,106,0.06);padding:8px 10px;border-radius:4px;border:1px solid rgba(232,82,106,0.15)}
+
+.msg-body{flex:1;min-width:0}
+.msg-role{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.msg-text{font-size:13px;line-height:1.55;color:var(--text)}
+.msg-text.user-style{color:#c8ccdc}
+
+/* ── TOOL CALL DISPLAY ── */
+.tool-call{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;margin:6px 0;font-family:'DM Mono',monospace;font-size:11px}
+.tool-header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.tool-name{color:var(--cyan);font-weight:500}
+.tool-status{font-size:9px;padding:2px 6px;border-radius:3px}
+.tool-status.ok{background:rgba(61,217,192,0.1);color:var(--cyan)}
+.tool-status.err{background:var(--pink-dim);color:var(--pink)}
+.tool-body{color:var(--muted);font-size:10px;white-space:pre-wrap;overflow:hidden;max-height:60px;cursor:pointer}
+.tool-body.expanded{max-height:300px}
+
+/* ── PROGRESS ── */
+.progress-bar{height:2px;background:var(--border);border-radius:1px;overflow:hidden;margin:8px 0}
+.progress-fill{height:100%;background:var(--gold);transition:width 0.3s ease}
+
+/* ── RESULTS PANEL ── */
+.results-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.metric-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px}
+.metric-label{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.metric-value{font-family:'Syne',sans-serif;font-size:24px;font-weight:800;line-height:1}
+.metric-value.good{color:var(--pass)}
+.metric-value.mid{color:var(--gold)}
+.metric-value.bad{color:var(--fail)}
+.metric-sub{font-size:11px;color:var(--muted);margin-top:3px}
+
+/* ── PASS-K CHART ── */
+.passk-row{display:flex;gap:6px;align-items:center;margin-top:8px}
+.passk-label{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);width:28px;flex-shrink:0}
+.passk-bar-wrap{flex:1;height:14px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.passk-bar{height:100%;transition:width 0.6s ease;border-radius:3px}
+.passk-val{font-family:'DM Mono',monospace;font-size:10px;color:var(--text);width:36px;text-align:right;flex-shrink:0}
+
+/* ── RESULTS TABLE ── */
+.results-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+.results-table th{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);padding:6px 8px;text-align:left;border-bottom:1px solid var(--border)}
+.results-table td{padding:7px 8px;border-bottom:1px solid #0f1118;vertical-align:middle}
+.pass-chip{display:inline-flex;align-items:center;gap:4px;font-family:'DM Mono',monospace;font-size:10px;padding:2px 7px;border-radius:4px}
+.pass-chip.pass{background:rgba(61,217,192,0.1);color:var(--pass);border:1px solid rgba(61,217,192,0.2)}
+.pass-chip.fail{background:var(--pink-dim);color:var(--fail);border:1px solid rgba(232,82,106,0.2)}
+
+/* ── TYPING INDICATOR ── */
+.typing-indicator{display:flex;gap:4px;padding:8px 0;align-items:center}
+.typing-dot{width:6px;height:6px;background:var(--muted);border-radius:50%;animation:typing 1.2s ease infinite}
+.typing-dot:nth-child(2){animation-delay:0.2s}
+.typing-dot:nth-child(3){animation-delay:0.4s}
+@keyframes typing{0%,60%,100%{transform:translateY(0);opacity:0.4}30%{transform:translateY(-4px);opacity:1}}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px){
+  .app{grid-template-columns:1fr;grid-template-rows:52px auto 1fr 200px}
+  .sidebar{max-height:45vh}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="logo">τ²<span>-bench</span></div>
+    <div class="topbar-badge">DEMO</div>
+    <div class="topbar-badge" id="domain-badge" style="display:none"></div>
+    <div class="topbar-right">
+      <div class="status-pill" id="status-pill">IDLE</div>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <!-- API KEYS -->
+    <div class="sidebar-section">
+      <div class="section-label">API Keys</div>
+      <div class="form-row">
+        <label>Anthropic</label>
+        <input type="password" id="key-anthropic" placeholder="sk-ant-...">
+      </div>
+      <div class="form-row">
+        <label>OpenAI</label>
+        <input type="password" id="key-openai" placeholder="sk-...">
+      </div>
+    </div>
+
+    <!-- MODELS -->
+    <div class="sidebar-section">
+      <div class="section-label">Models</div>
+      <div class="form-row">
+        <label>Agent (being evaluated)</label>
+        <select id="agent-model">
+          <option value="claude-sonnet-4-6">Claude Sonnet 4.6</option>
+          <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5</option>
+          <option value="gpt-4o">GPT-4o</option>
+          <option value="gpt-4o-mini">GPT-4o Mini</option>
+          <option value="gpt-4.1">GPT-4.1</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>User Simulator</label>
+        <select id="user-model">
+          <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5 (fast)</option>
+          <option value="claude-sonnet-4-6">Claude Sonnet 4.6</option>
+          <option value="gpt-4o-mini">GPT-4o Mini (fast)</option>
+          <option value="gpt-4o">GPT-4o</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>Trials per task (k)</label>
+        <select id="num-trials">
+          <option value="1">1 trial (Pass¹)</option>
+          <option value="2">2 trials (Pass²)</option>
+          <option value="3" selected>3 trials (Pass³)</option>
+          <option value="4">4 trials (Pass⁴)</option>
+          <option value="5">5 trials (Pass⁵)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- DOMAIN -->
+    <div class="sidebar-section">
+      <div class="section-label">Domain</div>
+      <div class="domain-grid" id="domain-grid">
+        {% for key, domain in domains.items() %}
+        <div class="domain-card {% if loop.first %}selected{% endif %}" data-domain="{{ key }}" onclick="selectDomain('{{ key }}')">
+          <div class="domain-icon">{{ domain.icon }}</div>
+          <div class="domain-info">
+            <div class="domain-name">{{ domain.name }}</div>
+            <div class="domain-meta">{{ domain.tasks|length }} tasks · {{ domain.tools|length }} tools</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- TASKS -->
+    <div class="sidebar-section" style="flex:1">
+      <div class="section-label">Tasks to evaluate</div>
+      <div class="task-list" id="task-list"></div>
+    </div>
+
+    <!-- RUN -->
+    <div class="sidebar-section">
+      <button class="btn-run" id="btn-run" onclick="startRun()">▶ Run Evaluation</button>
+      <button class="btn-cancel" id="btn-cancel" onclick="cancelRun()" style="display:none">■ Cancel</button>
+    </div>
+
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="main">
+    <div class="workspace" id="workspace">
+      <div class="empty-state" id="empty-state">
+        <div class="e-icon">⚡</div>
+        <div class="e-title">τ²-bench Demo</div>
+        <div class="e-sub">Configure your evaluation on the left, then hit Run.<br>Watch agent ↔ user conversations unfold in real time.</div>
+      </div>
+    </div>
+
+    <!-- RESULTS BOTTOM PANEL -->
+    <div class="results-panel" id="results-panel" style="display:none">
+      <div class="section-label" style="margin-bottom:10px">Results — Pass^k Reliability Scores</div>
+      <div id="results-content"></div>
+    </div>
+  </main>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────────
+let currentDomain = '{{ domains.keys()|list|first }}';
+let currentSession = null;
+let eventSource = null;
+let taskBlocks = {};  // task_id -> { element, activeTrials, trialData }
+let domainData = {};
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+(async function() {
+  const res = await fetch('/api/domains');
+  const data = await res.json();
+  Object.keys(data).forEach(k => domainData[k] = data[k]);
+  loadTasks(currentDomain);
+})();
+
+function loadTasks(domain) {
+  fetch(`/api/tasks/${domain}`).then(r => r.json()).then(data => {
+    const list = document.getElementById('task-list');
+    list.innerHTML = '';
+    data.tasks.forEach((task, i) => {
+      const item = document.createElement('label');
+      item.className = 'task-item';
+      item.innerHTML = `
+        <input type="checkbox" value="${task.id}" ${i < 2 ? 'checked' : ''}>
+        <div class="task-item-info">
+          <div class="task-item-title">${task.title}</div>
+          <div class="task-item-tags">
+            <span class="tag ${task.difficulty.toLowerCase()}">${task.difficulty}</span>
+            ${task.adversarial ? '<span class="tag adversarial">Adversarial</span>' : ''}
+          </div>
+        </div>`;
+      list.appendChild(item);
+    });
+  });
+}
+
+function selectDomain(domain) {
+  currentDomain = domain;
+  document.querySelectorAll('.domain-card').forEach(c => {
+    c.classList.toggle('selected', c.dataset.domain === domain);
+  });
+  const badge = document.getElementById('domain-badge');
+  badge.textContent = domainData[domain]?.name || domain;
+  badge.style.display = 'block';
+  loadTasks(domain);
+}
+
+// ── Run ────────────────────────────────────────────────────────────────────────
+async function startRun() {
+  const anthropicKey = document.getElementById('key-anthropic').value.trim();
+  const openaiKey    = document.getElementById('key-openai').value.trim();
+  if (!anthropicKey && !openaiKey) {
+    alert('Please enter at least one API key.');
+    return;
+  }
+
+  const agentModel = document.getElementById('agent-model').value;
+  const userModel  = document.getElementById('user-model').value;
+  const numTrials  = parseInt(document.getElementById('num-trials').value);
+
+  // Check model/key compatibility
+  if (agentModel.startsWith('claude') && !anthropicKey) {
+    alert('Claude models require an Anthropic API key.'); return;
+  }
+  if (agentModel.startsWith('gpt') && !openaiKey) {
+    alert('GPT models require an OpenAI API key.'); return;
+  }
+  if (userModel.startsWith('gpt') && !openaiKey) {
+    alert('GPT user simulator requires an OpenAI API key. Please select a Claude user simulator or add an OpenAI key.'); return;
+  }
+  if (userModel.startsWith('claude') && !anthropicKey) {
+    alert('Claude user simulator requires an Anthropic API key. Please select a GPT user simulator or add an Anthropic key.'); return;
+  }
+
+  const checkedTasks = Array.from(document.querySelectorAll('#task-list input:checked')).map(i => parseInt(i.value));
+  if (!checkedTasks.length) { alert('Select at least one task.'); return; }
+
+  // Reset UI
+  resetWorkspace();
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-cancel').style.display = 'block';
+  setStatus('running', 'RUNNING');
+  document.getElementById('results-panel').style.display = 'none';
+
+  const res = await fetch('/api/run', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      domain: currentDomain,
+      agent_model: agentModel,
+      user_model: userModel,
+      num_trials: numTrials,
+      task_ids: checkedTasks,
+      api_keys: {anthropic: anthropicKey, openai: openaiKey}
+    })
+  });
+  const {session_id} = await res.json();
+  currentSession = session_id;
+  listenToStream(session_id);
+}
+
+function cancelRun() {
+  if (currentSession) {
+    fetch(`/api/cancel/${currentSession}`, {method: 'POST'});
+  }
+  cleanup('cancelled');
+}
+
+function resetWorkspace() {
+  taskBlocks = {};
+  const ws = document.getElementById('workspace');
+  ws.innerHTML = '';
+  document.getElementById('empty-state') && ws.appendChild(Object.assign(document.createElement('div'), {id: 'empty-state', style: 'display:none'}));
+}
+
+// ── Stream ─────────────────────────────────────────────────────────────────────
+function listenToStream(sessionId) {
+  eventSource = new EventSource(`/api/stream/${sessionId}`);
+  eventSource.onmessage = (e) => {
+    const event = JSON.parse(e.data);
+    handleEvent(event);
+  };
+  eventSource.onerror = () => {
+    cleanup('error');
+    setStatus('error', 'ERROR');
+  };
+}
+
+function handleEvent(event) {
+  switch(event.type) {
+    case 'trial_start':   onTrialStart(event);    break;
+    case 'message':       onMessage(event);        break;
+    case 'tool_call':     onToolCall(event);       break;
+    case 'trial_complete':onTrialComplete(event);  break;
+    case 'task_complete': onTaskComplete(event);   break;
+    case 'run_complete':  onRunComplete(event);    break;
+    case 'error':         onError(event);          break;
+    case 'stream_end':    cleanup(event.status);   break;
+  }
+}
+
+function getOrCreateTaskBlock(taskId, taskTitle, numTrials) {
+  if (taskBlocks[taskId]) return taskBlocks[taskId];
+
+  const ws = document.getElementById('workspace');
+  const block = document.createElement('div');
+  block.className = 'task-block';
+  block.id = `task-${taskId}`;
+
+  const tabsHtml = Array.from({length: numTrials}, (_, i) =>
+    `<div class="trial-tab" id="tab-${taskId}-${i+1}" onclick="switchTrial(${taskId},${i+1})">T${i+1}</div>`
+  ).join('');
+
+  block.innerHTML = `
+    <div class="task-header">
+      <div class="task-title">${taskTitle}</div>
+      <div class="trial-tabs" id="tabs-${taskId}">${tabsHtml}</div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="prog-${taskId}" style="width:0"></div></div>
+    <div id="trials-${taskId}"></div>`;
+
+  ws.appendChild(block);
+
+  const trials = {};
+  for (let t = 1; t <= numTrials; t++) {
+    const conv = document.createElement('div');
+    conv.className = 'conversation';
+    conv.id = `conv-${taskId}-${t}`;
+    conv.style.display = t === 1 ? 'flex' : 'none';
+    block.querySelector(`#trials-${taskId}`).appendChild(conv);
+    trials[t] = {conv, messages: []};
+  }
+
+  document.querySelector(`#tab-${taskId}-1`).classList.add('active');
+
+  taskBlocks[taskId] = {block, trials, numTrials, activeTrial: 1};
+  return taskBlocks[taskId];
+}
+
+function switchTrial(taskId, trial) {
+  const tb = taskBlocks[taskId];
+  if (!tb) return;
+  // Hide all
+  for (let t = 1; t <= tb.numTrials; t++) {
+    document.getElementById(`conv-${taskId}-${t}`).style.display = 'none';
+    const tab = document.getElementById(`tab-${taskId}-${t}`);
+    tab.classList.remove('active');
+  }
+  // Show selected
+  document.getElementById(`conv-${taskId}-${trial}`).style.display = 'flex';
+  document.getElementById(`tab-${taskId}-${trial}`).classList.add('active');
+  tb.activeTrial = trial;
+}
+
+function onTrialStart(event) {
+  const tb = getOrCreateTaskBlock(event.task_id, event.task_title, event.num_trials);
+  const tab = document.getElementById(`tab-${event.task_id}-${event.trial}`);
+  tab.textContent = `T${event.trial}`;
+  
+  // Auto-switch to current trial
+  switchTrial(event.task_id, event.trial);
+  
+  // Update progress
+  const prog = document.getElementById(`prog-${event.task_id}`);
+  if (prog) prog.style.width = `${((event.trial - 1) / event.num_trials) * 100}%`;
+}
+
+function addTypingIndicator(conv) {
+  const ind = document.createElement('div');
+  ind.className = 'msg';
+  ind.id = `typing-${conv.id}`;
+  ind.innerHTML = `
+    <div class="msg-avatar agent">A</div>
+    <div class="msg-body">
+      <div class="msg-role">agent</div>
+      <div class="typing-indicator">
+        <div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>
+      </div>
+    </div>`;
+  conv.appendChild(ind);
+  conv.scrollTop = conv.scrollHeight;
+}
+
+function removeTypingIndicator(conv) {
+  const ind = document.getElementById(`typing-${conv.id}`);
+  if (ind) ind.remove();
+}
+
+function onMessage(event) {
+  const tb = taskBlocks[event.task_id];
+  if (!tb) return;
+  const trial = tb.trials[event.trial];
+  if (!trial) return;
+  const conv = trial.conv;
+
+  removeTypingIndicator(conv);
+
+  const msg = document.createElement('div');
+  msg.className = 'msg';
+  
+  if (event.role === 'error') {
+    removeTypingIndicator(conv);
+    msg.innerHTML = `
+      <div class="msg-avatar err">!</div>
+      <div class="msg-body">
+        <div class="msg-role" style="color:var(--fail)">api error</div>
+        <div class="msg-text err-style">${escHtml(event.content)}</div>
+      </div>`;
+    conv.appendChild(msg);
+    conv.scrollTop = conv.scrollHeight;
+    return;
+  } else if (event.role === 'user') {
+    msg.innerHTML = `
+      <div class="msg-avatar user">U</div>
+      <div class="msg-body">
+        <div class="msg-role">customer</div>
+        <div class="msg-text user-style">${escHtml(event.content)}</div>
+      </div>`;
+    // Add typing indicator for pending agent response
+    conv.appendChild(msg);
+    addTypingIndicator(conv);
+  } else {
+    let toolsHtml = '';
+    if (event.tool_calls && event.tool_calls.length) {
+      toolsHtml = event.tool_calls.map(tc => `
+        <div class="tool-call">
+          <div class="tool-header">
+            <span class="tool-name">⚙ ${tc.tool}</span>
+            <span class="tool-status ok">OK</span>
+          </div>
+          <div class="tool-body" onclick="this.classList.toggle('expanded')">${escHtml(JSON.stringify(tc.result, null, 2))}</div>
+        </div>`).join('');
+    }
+    msg.innerHTML = `
+      <div class="msg-avatar agent">A</div>
+      <div class="msg-body">
+        <div class="msg-role">agent · ${document.getElementById('agent-model').value}</div>
+        ${toolsHtml}
+        <div class="msg-text">${escHtml(event.content)}</div>
+      </div>`;
+    conv.appendChild(msg);
+  }
+
+  conv.scrollTop = conv.scrollHeight;
+}
+
+function onToolCall(event) {
+  // Tool calls are surfaced within the agent message, handled in onMessage
+}
+
+function onTrialComplete(event) {
+  const tb = taskBlocks[event.task_id];
+  if (!tb) return;
+
+  const tab = document.getElementById(`tab-${event.task_id}-${event.trial}`);
+  tab.classList.remove('active');
+  tab.classList.add(event.passed ? 'pass' : 'fail');
+  tab.textContent = (event.passed ? '✓' : '✗') + ` T${event.trial}`;
+  const o = event.outcome || {};
+  const unauth = (o.unauthorized_tools || []).join(', ') || 'none';
+  tab.title = [
+    `Score: ${o.score ?? event.score}`,
+    `Action: ${o.action_reward ?? '?'}  Resolution: ${o.resolution_score ?? '?'}`,
+    `Expected: ${(o.tools_expected || []).join(', ') || 'none'}`,
+    `Used: ${(o.tools_used || []).join(', ') || 'none'}`,
+    `Unauthorized: ${unauth}`,
+  ].join('\n');
+
+  const prog = document.getElementById(`prog-${event.task_id}`);
+  if (prog) prog.style.width = `${(event.trial / tb.numTrials) * 100}%`;
+
+  // Re-add active to current
+  const activeTab = document.getElementById(`tab-${event.task_id}-${tb.activeTrial}`);
+  if (activeTab) activeTab.classList.add('active');
+
+  // Remove typing indicator from current trial
+  const trial = tb.trials[event.trial];
+  if (trial) removeTypingIndicator(trial.conv);
+}
+
+function onTaskComplete(event) {
+  const prog = document.getElementById(`prog-${event.task_id}`);
+  if (prog) prog.style.width = '100%';
+}
+
+function onRunComplete(event) {
+  cleanup('complete');
+  setStatus('complete', 'COMPLETE');
+  showResults(event.results);
+}
+
+function onError(event) {
+  console.error('Event error:', event);
+}
+
+function showResults(results) {
+  const panel = document.getElementById('results-panel');
+  panel.style.display = 'block';
+
+  const aggK = results.aggregate_pass_k;
+  const numTrials = results.num_trials;
+  const pass1 = aggK[1] !== undefined ? (aggK[1] * 100).toFixed(0) : '—';
+  const passN = aggK[numTrials] !== undefined ? (aggK[numTrials] * 100).toFixed(0) : '—';
+  
+  const p1 = aggK[1] || 0;
+  const scoreClass = p1 >= 0.8 ? 'good' : p1 >= 0.6 ? 'mid' : 'bad';
+  
+  let passKBars = '';
+  for (let k = 1; k <= numTrials; k++) {
+    const val = aggK[k] || 0;
+    const pct = (val * 100).toFixed(0);
+    const color = val >= 0.7 ? 'var(--pass)' : val >= 0.4 ? 'var(--gold)' : 'var(--fail)';
+    passKBars += `
+      <div class="passk-row">
+        <div class="passk-label">k=${k}</div>
+        <div class="passk-bar-wrap"><div class="passk-bar" style="width:${pct}%;background:${color}"></div></div>
+        <div class="passk-val">${pct}%</div>
+      </div>`;
+  }
+
+  // Task rows
+  let taskRows = '';
+  (results.tasks || []).forEach(task => {
+    const p1t = task.pass_k[1] !== undefined ? (task.pass_k[1]*100).toFixed(0)+'%' : '—';
+    const pNt = task.pass_k[numTrials] !== undefined ? (task.pass_k[numTrials]*100).toFixed(0)+'%' : '—';
+    const passes = task.trials.filter(t => t.passed).length;
+    taskRows += `<tr>
+      <td>${task.task_title}</td>
+      <td><span class="pass-chip pass">${passes}/${task.trials.length}</span></td>
+      <td style="font-family:'DM Mono',monospace">${p1t}</td>
+      <td style="font-family:'DM Mono',monospace">${pNt}</td>
+    </tr>`;
+  });
+
+  document.getElementById('results-content').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div>
+        <div class="results-grid">
+          <div class="metric-card">
+            <div class="metric-label">Pass¹</div>
+            <div class="metric-value ${scoreClass}">${pass1}%</div>
+            <div class="metric-sub">Single-trial rate</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Pass${numTrials > 1 ? `<sup>${numTrials}</sup>` : '¹'}</div>
+            <div class="metric-value ${parseInt(passN) >= 50 ? 'good' : parseInt(passN) >= 30 ? 'mid' : 'bad'}">${passN}%</div>
+            <div class="metric-sub">Reliability at k=${numTrials}</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Agent</div>
+            <div class="metric-value" style="font-size:13px;font-family:'DM Mono',monospace;color:var(--cyan);padding-top:4px">${results.agent_model}</div>
+            <div class="metric-sub">${results.duration}s · ${results.tasks?.length || 0} tasks</div>
+          </div>
+        </div>
+        <table class="results-table">
+          <tr><th>Task</th><th>Passed</th><th>Pass¹</th><th>Pass${numTrials > 1 ? numTrials : '¹'}</th></tr>
+          ${taskRows}
+        </table>
+      </div>
+      <div>
+        <div class="section-label" style="margin-bottom:6px">Pass^k Decay</div>
+        ${passKBars}
+      </div>
+    </div>`;
+}
+
+function cleanup(status) {
+  if (eventSource) { eventSource.close(); eventSource = null; }
+  document.getElementById('btn-run').disabled = false;
+  document.getElementById('btn-cancel').style.display = 'none';
+  if (status === 'complete') setStatus('complete', 'COMPLETE');
+  else if (status === 'cancelled') setStatus('', 'CANCELLED');
+  else setStatus('error', 'ERROR');
+}
+
+function setStatus(cls, text) {
+  const pill = document.getElementById('status-pill');
+  pill.className = 'status-pill' + (cls ? ` ${cls}` : '');
+  pill.textContent = text;
+}
+
+function escHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/\n/g,'<br>');
+}
+</script>
+</body>
+</html>
